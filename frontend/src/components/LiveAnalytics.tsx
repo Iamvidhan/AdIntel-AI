@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { Action } from "./Controls";
 import { RefreshCw, TrendingUp, PieChart, Target, Megaphone } from "lucide-react";
 
-interface TelemetryData {
+export interface TelemetryData {
   live_analytics: {
     total_ads: number;
     active_ads: number;
@@ -23,6 +24,8 @@ interface Props {
   telemetry: TelemetryData;
   onRefresh: () => void;
   activeQuery?: string;
+  refreshing: boolean;
+  refreshFailed: boolean;
 }
 
 const FORMAT_COLORS: Record<string, string> = {
@@ -45,8 +48,9 @@ const FUNNEL_COLORS: Record<string, string> = {
   conversion: "bg-emerald-600",
 };
 
-export default function LiveAnalytics({ telemetry, onRefresh, activeQuery }: Props) {
+export default function LiveAnalytics({ telemetry, onRefresh, activeQuery, refreshing, refreshFailed }: Props) {
   const [hoveredFormat, setHoveredFormat] = useState<string | null>(null);
+  const [selectedFormat, setSelectedFormat] = useState<string | null>(null);
   const { live_analytics: live, infrastructure_telemetry: infra } = telemetry;
 
   const activePct =
@@ -70,6 +74,8 @@ export default function LiveAnalytics({ telemetry, onRefresh, activeQuery }: Pro
     };
   });
 
+  const activeFormat = donutSegments.find((segment) => segment.fmt === (hoveredFormat ?? selectedFormat));
+
   const platformEntries = Object.entries(live.platform_distribution || {});
   const maxPlatformCount = Math.max(1, ...platformEntries.map(([, c]) => c));
 
@@ -83,7 +89,7 @@ export default function LiveAnalytics({ telemetry, onRefresh, activeQuery }: Pro
   const appealEntries = Object.entries(live.emotional_appeals || {});
 
   return (
-    <div className="space-y-6">
+    <div className="analytics-view view-enter space-y-6">
       {/* Analytical Window Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
         <div>
@@ -102,14 +108,18 @@ export default function LiveAnalytics({ telemetry, onRefresh, activeQuery }: Pro
             Understand what formats, channels, funnel stages, and offers are driving your market.
           </p>
         </div>
-        <button
+        <Action
+          hint="Refresh the latest analytics from the server"
           onClick={onRefresh}
+          disabled={refreshing}
           className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
         >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Refresh Analytics
-        </button>
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+          {refreshing ? "Refreshing…" : "Refresh analytics"}
+        </Action>
       </div>
+
+      {refreshFailed && <p role="status" className="text-sm text-rose-600 [.dark_&]:text-rose-300">Refresh failed. Showing the last loaded analytics.</p>}
 
       {/* KPI Summary Row */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -185,7 +195,7 @@ export default function LiveAnalytics({ telemetry, onRefresh, activeQuery }: Pro
                     cy="21"
                     r="15.915"
                     fill="transparent"
-                    stroke="#f1f5f9"
+                    stroke="var(--soft)"
                     strokeWidth="6"
                   />
                   {donutSegments.map((seg) => (
@@ -196,7 +206,7 @@ export default function LiveAnalytics({ telemetry, onRefresh, activeQuery }: Pro
                       r="15.915"
                       fill="transparent"
                       stroke={seg.color}
-                      strokeWidth={hoveredFormat === seg.fmt ? "7.2" : "6"}
+                      strokeWidth={activeFormat?.fmt === seg.fmt ? "7.2" : "6"}
                       strokeDasharray={seg.strokeDasharray}
                       strokeDashoffset={seg.strokeDashoffset}
                       className="cursor-pointer transition-all duration-200"
@@ -207,23 +217,24 @@ export default function LiveAnalytics({ telemetry, onRefresh, activeQuery }: Pro
                 </svg>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                   <span className="text-xl font-extrabold text-slate-900">
-                    {hoveredFormat
-                      ? `${donutSegments.find((s) => s.fmt === hoveredFormat)?.pct ?? 0}%`
-                      : formatTotal}
+                    {activeFormat ? `${activeFormat.pct}%` : formatTotal}
                   </span>
                   <span className="text-[10px] font-medium uppercase text-slate-500">
-                    {hoveredFormat || "Total Ads"}
+                    {activeFormat?.fmt || "Total Ads"}
                   </span>
                 </div>
               </div>
 
               <div className="w-full space-y-2.5">
                 {donutSegments.map((seg) => (
-                  <div
+                  <Action
                     key={seg.fmt}
+                    hint={`${seg.fmt}: ${seg.count} ads, ${seg.pct}% of results. Select to highlight.`}
+                    aria-pressed={selectedFormat === seg.fmt}
+                    onClick={() => setSelectedFormat((current) => current === seg.fmt ? null : seg.fmt)}
                     onMouseEnter={() => setHoveredFormat(seg.fmt)}
                     onMouseLeave={() => setHoveredFormat(null)}
-                    className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1 text-xs hover:bg-slate-50"
+                    className="chart-legend-action flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1 text-xs"
                   >
                     <div className="flex items-center gap-2">
                       <span
@@ -237,7 +248,7 @@ export default function LiveAnalytics({ telemetry, onRefresh, activeQuery }: Pro
                     <div className="font-semibold text-slate-900">
                       {seg.count} <span className="text-slate-400">({seg.pct}%)</span>
                     </div>
-                  </div>
+                  </Action>
                 ))}
               </div>
             </div>
