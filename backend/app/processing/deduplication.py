@@ -18,6 +18,11 @@ async def find_existing_ad(
     if existing:
         return existing
 
+    # Scrapingdog creative IDs are unique, and these ads have no text, so a
+    # content hash would wrongly merge all video ads from one advertiser.
+    if source == "scrapingdog":
+        return None
+
     # Fallback check by content hash within the same source
     stmt_hash = select(Advertisement).where(
         Advertisement.source == source,
