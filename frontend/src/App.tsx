@@ -1,7 +1,11 @@
+import { AdCard } from "./components/AdCard";
+import { BackendStatus } from "./components/BackendStatus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Activity,
+  PanelLeftClose,
+  PanelLeftOpen,
   ArrowDownRight,
   ChevronRight,
   Command,
@@ -297,6 +301,9 @@ function AdCardSkeleton() {
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("discover");
+  const [collapsed, setCollapsed] = useState(false);
+  const [layout, setLayout] = useState("grid");
+  const [sort, setSort] = useState("original");
   const [query, setQuery] = useState("astrotalk.com");
   const [country, setCountry] = useState("IN");
   const [statusFilter, setStatusFilter] = useState("active");
@@ -522,12 +529,30 @@ export default function App() {
     }
   };
 
+  async function watchAdvertiser(id: string) {
+    setPendingWatch((ids) => [...ids, id]);
+    setError(null);
+    try {
+      await addWatchlist(id);
+      const updated = await fetchWatchlists();
+      setWatchlists(updated.watchlists || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to add watchlist");
+    } finally {
+      setPendingWatch((ids) => ids.filter((id) => id !== id));
+    }
+  }
+
+  const sortedAds = [...(results?.items ?? [])];
+  if (sort === "advertiser") sortedAds.sort((a, b) => a.advertiser.name.localeCompare(b.advertiser.name));
+  if (sort === "recent") sortedAds.sort((a, b) => (b.delivery.started_at ?? "").localeCompare(a.delivery.started_at ?? ""));
+
   const currentTab = TABS.find((item) => item.id === tab)!;
 
   /* ------------------------------ UI ------------------------------ */
 
   return (
-    <div className="workspace">
+    <div className={`workspace ${collapsed ? "sidebar-compact" : ""}`}>
       <aside className="workspace-sidebar">
         <div className="brand">
           <span className="brand-mark"><Layers size={21} /></span>
@@ -536,17 +561,20 @@ export default function App() {
         <nav className="workspace-nav" aria-label="Workspace">
           <p className="eyebrow">Workspace</p>
           {TABS.map(({ id, label, icon: Icon }) => (
-            <Action key={id} hint={`Open ${label}`} onClick={() => { setError(null); setTab(id); }}
+            <Action key={id} aria-label={label} hint={`Open ${label}`} onClick={() => { setError(null); setTab(id); }}
               aria-current={tab === id ? "page" : undefined} className="nav-action">
               <Icon size={18} /><span>{label}</span>{tab === id && <ChevronRight className="nav-arrow" size={15} />}
             </Action>
           ))}
         </nav>
+        <Action className="sidebar-toggle icon-action" aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} hint={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}>
+          {collapsed ? <PanelLeftOpen size={16}/> : <PanelLeftClose size={16}/>}
+        </Action>
       </aside>
 
       <header className="workspace-header">
         <div className="breadcrumbs"><Compass size={17} /><span>Workspace</span><ChevronRight size={14} /><strong>{currentTab.label}</strong></div>
-        <div className="header-actions">
+        <div className="header-actions"><BackendStatus />
           <Action className="shortcut-action" aria-label="Jump to ad search"
             aria-keyshortcuts={macKeyboard ? "Meta+K" : "Control+K"}
             hint={macKeyboard ? "Jump to search with Command + K" : "Jump to search with Ctrl + K"}
@@ -580,12 +608,8 @@ export default function App() {
           <div className="view-enter discovery-layout">
             <DiscoveryHero />
 
-            <Card className="search-panel">
+            <Card className={`search-panel ${searching ? "search-running" : ""}`}>
               <form onSubmit={handleSearch} className="space-y-4">
-                <div className="search-panel-heading">
-                  <div className="search-panel-icon"><Search size={20} /></div>
-                  <div><h2>Search the ad library</h2><p>Enter a brand, domain, or keyword to get started.</p></div>
-                </div>
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <div className="relative flex-1">
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -660,6 +684,9 @@ export default function App() {
                       <option value="puppeteer">Puppeteer (Chromium)</option>
                     </select>
                   </div>
+                  <Action className="reset-action" hint="Restore the default search filters" onClick={() => {
+                    setStatusFilter("active"); setFormatFilter("all"); setCountry("IN"); setProviderFilter("scrapingdog");
+                  }}>Reset filters</Action>
                   {jobStatus && (
                     <span
                       role="status"
@@ -680,7 +707,7 @@ export default function App() {
             </Card>
 
             {/* Loading skeletons */}
-            {searching && !results && (
+            {searching && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {[0, 1, 2, 3].map((i) => (
                   <AdCardSkeleton key={i} />
@@ -690,7 +717,7 @@ export default function App() {
 
             {!results && !searching && <DiscoveryStart onPreview={() => setSamplePreview(true)} />}
 
-            {results && (
+            {results && !searching && (
               <>
                 <div className="results-heading" aria-live="polite">
                   <div><h2>Ad results</h2><p>{results.total_ads} {results.total_ads === 1 ? "ad" : "ads"} found for “{resultQuery}”</p></div>
@@ -732,43 +759,19 @@ export default function App() {
                     hint="Try widening status, format or country."
                   />
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {results.items.map((ad) => (
-                      <Action
-                        key={ad.id}
-                        hint={`Preview creative and analysis from ${ad.advertiser.name}`}
-                        onClick={() => setSelectedAd(ad)}
-                        className="group rounded-2xl border border-slate-200/80 [.dark_&]:border-slate-800 bg-white [.dark_&]:bg-slate-900 p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 [.dark_&]:hover:border-indigo-500 hover:shadow-lg hover:shadow-indigo-100/60 [.dark_&]:hover:shadow-none focus:outline-none focus:ring-4 focus:ring-indigo-100 [.dark_&]:focus:ring-indigo-900/60"
-                      >
-                        {ad.creative.media_url && <div className="result-media"><CreativeMedia ad={ad} compact /></div>}
-                        <div className="mb-2 flex items-start justify-between gap-3">
-                          <span className="line-clamp-1 font-bold text-slate-900 [.dark_&]:text-slate-100 group-hover:text-indigo-700 [.dark_&]:group-hover:text-indigo-300">
-                            {ad.creative.headline || "Untitled Ad"}
-                          </span>
-                          <StatusBadge status={ad.delivery.status} />
-                        </div>
-                        <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-slate-600 [.dark_&]:text-slate-300">
-                          {ad.creative.primary_text}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 [.dark_&]:text-slate-400">
-                          <span className="font-semibold text-slate-800 [.dark_&]:text-slate-100">{ad.advertiser.name}</span>
-                          <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 [.dark_&]:bg-slate-800 px-2 py-0.5 font-medium capitalize text-slate-600 [.dark_&]:text-slate-300">
-                            <FormatIcon format={ad.creative.format} className="h-3 w-3" />
-                            {ad.creative.format}
-                          </span>
-                          {ad.delivery.platforms.length > 0 && (
-                            <span className="text-slate-400">{ad.delivery.platforms.join(" · ")}</span>
-                          )}
-                          {ad.ai_enrichment && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 [.dark_&]:bg-violet-500/10 px-2 py-0.5 font-semibold text-violet-700 [.dark_&]:text-violet-300">
-                              <Sparkles className="h-3 w-3" />
-                              {ad.ai_enrichment.marketing_angle}
-                            </span>
-                          )}
-                        </div>
-                      </Action>
-                    ))}
-                  </div>
+                  <section>
+                    <div className="library-tools">
+                      <label>Sort <select value={sort} onChange={e => setSort(e.target.value)}>
+                        <option value="original">Source order</option><option value="recent">Newest start date</option><option value="advertiser">Advertiser A–Z</option>
+                      </select></label>
+                      <Segmented label="Result layout" options={[{ value: "grid", label: "Grid" }, { value: "list", label: "List" }]} value={layout} onChange={setLayout}/>
+                    </div>
+                    <div className={`library-results layout-${layout}`}>
+                      {sortedAds.map(ad => <AdCard key={ad.id} ad={ad} watched={watchlists.some(w => w.advertiser_name === ad.advertiser.name)}
+                        pending={pendingWatch.includes(ad.advertiser.id ?? "")} onWatch={() => ad.advertiser.id && watchAdvertiser(ad.advertiser.id)}
+                        onOpen={() => setSelectedAd(ad)}/>)}
+                    </div>
+                  </section>
                 )}
               </>
             )}
@@ -858,7 +861,7 @@ export default function App() {
                             <div className="flex items-center gap-2">
                               <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 [.dark_&]:bg-slate-800">
                                 <div
-                                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500"
+                                  className="comparison-bar h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500"
                                   style={{ width: `${Math.max(0, Math.min(100, share ?? 0))}%` }}
                                 />
                               </div>
@@ -908,19 +911,7 @@ export default function App() {
                     key={adv.id}
                     hint={`Add ${adv.name} to your watchlist`}
                     disabled={pendingWatch.includes(adv.id)}
-                    onClick={async () => {
-                      setPendingWatch((ids) => [...ids, adv.id]);
-                      setError(null);
-                      try {
-                        await addWatchlist(adv.id);
-                        const updated = await fetchWatchlists();
-                        setWatchlists(updated.watchlists || []);
-                      } catch (err) {
-                        setError(err instanceof Error ? err.message : "Failed to add watchlist");
-                      } finally {
-                        setPendingWatch((ids) => ids.filter((id) => id !== adv.id));
-                      }
-                    }}
+                    onClick={() => watchAdvertiser(adv.id)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 [.dark_&]:border-slate-800 bg-white [.dark_&]:bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-700 [.dark_&]:text-slate-200 transition hover:border-indigo-300 [.dark_&]:hover:border-indigo-500 hover:bg-indigo-50 [.dark_&]:hover:bg-indigo-500/10 hover:text-indigo-700 [.dark_&]:hover:text-indigo-300"
                   >
                     {pendingWatch.includes(adv.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
@@ -1041,7 +1032,7 @@ export default function App() {
                 />
               )}
               {draftResult?.drafts.map((d, idx) => (
-                <Card key={idx} className="p-5">
+                <Card key={idx} className="result-card p-5">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="rounded-full bg-violet-50 [.dark_&]:bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-violet-700 [.dark_&]:text-violet-300">
                       {d.angle}

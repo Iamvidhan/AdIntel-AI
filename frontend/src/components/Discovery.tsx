@@ -1,26 +1,11 @@
-import { ArrowRight, AudioLines, Eye, Globe2, Layers3, ScanLine, Sparkles } from "lucide-react";
+import { ArrowRight, Eye, Globe2, Layers3 } from "lucide-react";
 import { Action } from "./Controls";
 
 export const suggestedQueries = ["Astrotalk", "Skincare", "Fitness apps"];
 
 export function DiscoveryHero() {
   return (
-    <section className="discovery-hero">
-      <div className="hero-copy">
-        <div className="hero-label"><AudioLines size={15} /> AD INTELLIGENCE</div>
-        <h1>Discover competitor<br className="hero-break" /> <em>ads.</em></h1>
-        <p>Explore competitor creatives, spot recurring offers, and see how brands position their campaigns.</p>
-      </div>
-      <div className="hero-art" aria-hidden="true">
-        <div className="radar">
-          <span className="radar-ring ring-inner" /><span className="radar-ring ring-middle" />
-          <span className="radar-sweep" /><span className="radar-core" />
-          <span className="radar-point point-top" /><span className="radar-point point-right" /><span className="radar-point point-bottom" />
-        </div>
-        <div className="radar-chip radar-chip-top"><ScanLine size={15} /> Creative signals</div>
-        <div className="radar-chip radar-chip-bottom"><Sparkles size={15} /> Marketing angles</div>
-      </div>
-    </section>
+    <header className="page-heading"><h1>Ad discovery</h1><p>Search competitor creatives by brand, domain, or keyword.</p></header>
   );
 }
 
