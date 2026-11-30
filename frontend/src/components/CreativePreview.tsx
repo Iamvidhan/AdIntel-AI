@@ -8,6 +8,14 @@ export function CreativeMedia({ ad, compact = false }: { ad: NormalisedAd; compa
   const url = ad.creative.media_url;
   const video = ad.creative.format.toLowerCase() === "video" || /\.(mp4|webm|ogv)([?#]|$)/i.test(url ?? "");
 
+  if (url?.startsWith("https://adstransparency.google.com/")) {
+    return (
+      <a className="media-placeholder" href={url} target="_blank" rel="noopener noreferrer">
+        View ad on Google ↗
+      </a>
+    );
+  }
+
   if (!url || failed) {
     return <div className="media-placeholder"><ImageOff size={19} /> Creative media unavailable</div>;
   }
