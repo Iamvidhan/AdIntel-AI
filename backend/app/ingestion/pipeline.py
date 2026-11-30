@@ -79,6 +79,13 @@ async def run_search_pipeline(job_id: str, query: SearchQuery) -> None:
                     ad.status = norm["status"]
                     ad.ended_at = norm["ended_at"]
                     ad.observed_at = utcnow()
+                    # Fill in a title or media found on a later search, but never
+                    # replace resolved media with the fallback Google page link.
+                    if norm["headline"]:
+                        ad.headline = norm["headline"]
+                    url = norm["media_url"]
+                    if url and not (ad.media_url and url.startswith("https://adstransparency.google.com/")):
+                        ad.media_url = url
                 else:
                     ad = Advertisement(
                         advertiser_id=adv.id,
@@ -131,6 +138,8 @@ async def run_search_pipeline(job_id: str, query: SearchQuery) -> None:
                 ad = await session.get(Advertisement, ad_id)
                 if not ad:
                     continue
+                if not (ad.primary_text or ad.headline):
+                    continue  # no text to analyse; don't invent labels
                 adv = await session.get(Advertiser, ad.advertiser_id)
                 enr = classify_advertisement(
                     primary_text=ad.primary_text,

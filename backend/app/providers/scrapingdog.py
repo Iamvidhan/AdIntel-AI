@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import AsyncIterator
+import asyncio
 
 import httpx
 
 from app.config import settings
 from app.contracts.schemas import ProviderCapabilities, RawAdvertisement, SearchQuery
+from app.providers.google_preview import resolve_preview
 
 
 # Google geo codes. Countries not listed are rejected; "ALL" sends no region.
@@ -93,7 +95,19 @@ class ScrapingdogAdapter:
         payload = resp.json()
 
         # Only real ad creatives. Never present search results as ads.
-        for item in (payload.get("ad_creatives") or [])[: query.limit]:
+        items = (payload.get("ad_creatives") or [])[: query.limit]
+
+        limit = asyncio.Semaphore(5)
+        async with httpx.AsyncClient(timeout=10.0) as preview_client:
+
+            async def lookup(item: dict) -> dict:
+                async with limit:
+                    fmt = str(item.get("format") or "").lower()
+                    return await resolve_preview(preview_client, item.get("link"), fmt)
+
+            previews = await asyncio.gather(*(lookup(item) for item in items))
+
+        for item, preview in zip(items, previews):
             creative_id = item.get("ad_creative_id")
             if not creative_id:
                 continue
@@ -104,7 +118,8 @@ class ScrapingdogAdapter:
                 advertiser_name=item.get("advertiser") or item.get("advertiser_id") or raw_q,
                 page_id=item.get("advertiser_id"),
                 format=fmt if fmt in {"video", "image"} else "other",
-                media_url=(
+                headline=preview.get("headline"),
+                media_url=preview.get("media_url") or (
                     f"https://adstransparency.google.com/advertiser/{item['advertiser_id']}/creative/{creative_id}"
                     if item.get("advertiser_id") else None
                 ),

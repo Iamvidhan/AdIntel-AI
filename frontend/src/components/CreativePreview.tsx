@@ -8,6 +8,21 @@ export function CreativeMedia({ ad, compact = false }: { ad: NormalisedAd; compa
   const url = ad.creative.media_url;
   const video = ad.creative.format.toLowerCase() === "video" || /\.(mp4|webm|ogv)([?#]|$)/i.test(url ?? "");
 
+  if (url?.startsWith("https://www.youtube.com/embed/")) {
+    return (
+      <iframe
+        className="creative-media"
+        style={{ width: "100%", aspectRatio: "16 / 9", border: 0 }}
+        src={url}
+        title={ad.creative.headline ?? `Video ad by ${ad.advertiser.name}`}
+        loading="lazy"
+        referrerPolicy="strict-origin-when-cross-origin"
+        allow="encrypted-media; picture-in-picture; fullscreen"
+        allowFullScreen
+      />
+    );
+  }
+
   if (url?.startsWith("https://adstransparency.google.com/")) {
     return (
       <a className="media-placeholder" href={url} target="_blank" rel="noopener noreferrer">
